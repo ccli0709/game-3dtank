@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FogOfWar } from '../../render/FogOfWar';
 import { MapRenderer } from '../../render/MapRenderer';
 import { ParticlePool } from '../../render/ParticlePool';
 import { createTankRig, type TankVisualRig } from '../../render/TankMesh';
@@ -62,6 +63,16 @@ interface PowerupEntity {
   mesh: THREE.Group;
 }
 
+interface WreckEntity {
+  x: number;
+  z: number;
+  life: number;
+  maxLife: number;
+  root: THREE.Group;
+  materials: THREE.MeshStandardMaterial[];
+  smokeTimer: number;
+}
+
 const DIR_VECTORS = [
   { x: 0, z: -1, yaw: Math.PI },       // 0: North (-Z)
   { x: 1, z: 0, yaw: Math.PI / 2 },    // 1: East (+X)
@@ -87,6 +98,7 @@ const POWERUP_COLORS: Record<PowerupType, string> = {
   grenade: '#ef4444',
   tank: '#4ade80',
   scrap: '#fb923c',
+  radar: '#2dd4bf',
 };
 
 export class TankGameEngine {
@@ -97,18 +109,21 @@ export class TankGameEngine {
   private sunLight: THREE.DirectionalLight;
   private mapRenderer: MapRenderer;
   private particles: ParticlePool;
+  private fogOfWar: FogOfWar;
 
   private world: GridWorld | null = null;
   private currentLevel: LevelData | null = null;
   private tanks: TankEntity[] = [];
   private bullets: BulletEntity[] = [];
   private powerups: PowerupEntity[] = [];
+  private wrecks: WreckEntity[] = [];
   private enemySpawnList: { type: EnemyType; isBonusCarrier: boolean }[] = [];
 
   private nextBulletId = 1;
   private spawnTimer = 0.8;
   private freezeTimer = 0;
   private fortifyTimer = 0;
+  private radarBuffTimer = 0;
   private shakeIntensity = 0;
   private elapsedTime = 0;
   private rafId = 0;
@@ -149,12 +164,12 @@ export class TankGameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.38;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#181411');
-    this.scene.fog = new THREE.Fog('#181411', 38, 68);
+    this.scene.background = new THREE.Color('#2a221a');
+    this.scene.fog = new THREE.Fog('#2a221a', 44, 85);
 
     this.camera = new THREE.PerspectiveCamera(
       40,
@@ -164,11 +179,11 @@ export class TankGameEngine {
     );
     this.positionCamera(13, 13);
 
-    // Lighting matching the reference diorama
-    const hemi = new THREE.HemisphereLight('#9ec5ff', '#3a2b20', 0.72);
+    // Lighting: bright golden-hour sunlight + sky/ground GI bounce + cool fill light
+    const hemi = new THREE.HemisphereLight('#dceaff', '#7a6345', 1.18);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight('#fff2d6', 2.4);
+    this.sunLight = new THREE.DirectionalLight('#fff6e5', 3.1);
     this.sunLight.position.set(16, 28, 14);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -179,11 +194,16 @@ export class TankGameEngine {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
     this.scene.add(this.sunLight);
+
+    const fillLight = new THREE.DirectionalLight('#b7d2ff', 0.72);
+    fillLight.position.set(-14, 18, -12);
+    this.scene.add(fillLight);
 
     this.mapRenderer = new MapRenderer(this.scene);
     this.particles = new ParticlePool(this.scene);
+    this.fogOfWar = new FogOfWar(this.scene);
 
     this.bindEvents();
     this.lastFrameTime = performance.now();
@@ -211,6 +231,7 @@ export class TankGameEngine {
     this.currentLevel = level;
     this.world = new GridWorld(level, tileMap);
     this.mapRenderer.build(this.world, tileMap, customTextures);
+    this.fogOfWar.init(this.world, false);
     this.positionCamera(level.width, level.height);
   }
 
@@ -227,6 +248,7 @@ export class TankGameEngine {
 
     this.world = new GridWorld(level, tileMap);
     this.mapRenderer.build(this.world, tileMap, customTextures);
+    this.fogOfWar.init(this.world, true);
     this.positionCamera(level.width, level.height);
 
     // Build enemy queue
@@ -251,6 +273,7 @@ export class TankGameEngine {
     this.sessionScrap = 0;
     this.freezeTimer = 0;
     this.fortifyTimer = 0;
+    this.radarBuffTimer = 0;
     this.spawnTimer = 0.6;
 
     this.spawnPlayer(1, options.meta);
@@ -258,6 +281,7 @@ export class TankGameEngine {
       this.spawnPlayer(2, options.meta);
     }
 
+    this.updateFogVisibility(0, options.meta);
     this.syncHud();
   }
 
@@ -383,6 +407,7 @@ export class TankGameEngine {
 
     // Timers
     if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+    if (this.radarBuffTimer > 0) this.radarBuffTimer = Math.max(0, this.radarBuffTimer - dt);
     if (this.fortifyTimer > 0) {
       this.fortifyTimer -= dt;
       if (this.fortifyTimer <= 0) {
@@ -446,6 +471,12 @@ export class TankGameEngine {
 
     // Update Powerups
     this.updatePowerups(dt, meta);
+
+    // Update Tank Wrecks (smoke + fade out)
+    this.updateWrecks(dt);
+
+    // Update Fog of War & Visibility (>10% hides enemies)
+    this.updateFogVisibility(dt, meta);
 
     // Update Visuals & Map
     this.particles.update(dt);
@@ -619,7 +650,9 @@ export class TankGameEngine {
     tank.treadAccum += moved;
     if (tank.treadAccum >= 0.48) {
       tank.treadAccum = 0;
-      this.particles.spawnTreadPair(tank.x, tank.z, tank.hullYaw);
+      if (this.fogOfWar.getFogAtWorld(tank.x, tank.z) <= 0.2) {
+        this.particles.spawnTreadPair(tank.x, tank.z, tank.hullYaw);
+      }
     }
 
     // Sync 3D rig
@@ -771,7 +804,7 @@ export class TankGameEngine {
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.32);
       audioSynth.playExplosion(true);
 
-      this.scene.remove(tank.rig.root);
+      this.spawnWreck(tank);
       this.tanks.splice(index, 1);
 
       if (tank.isPlayer) {
@@ -806,7 +839,16 @@ export class TankGameEngine {
   }
 
   private spawnPowerup(x: number, z: number): void {
-    const types: PowerupType[] = ['star', 'shield', 'shovel', 'clock', 'grenade', 'tank', 'scrap'];
+    const types: PowerupType[] = [
+      'star',
+      'shield',
+      'shovel',
+      'clock',
+      'grenade',
+      'tank',
+      'scrap',
+      'radar',
+    ];
     const type = types[Math.floor(Math.random() * types.length)];
 
     const group = new THREE.Group();
@@ -899,6 +941,117 @@ export class TankGameEngine {
       case 'scrap':
         this.sessionScrap += 35;
         break;
+      case 'radar':
+        this.radarBuffTimer = 12 + bonusDur;
+        break;
+    }
+  }
+
+  private updateFogVisibility(dt: number, meta: MetaUpgrades): void {
+    if (!this.world) return;
+    this.fogOfWar.beginFrame(dt);
+
+    const surroundRadius =
+      1 + Math.floor(meta.radarLevel / 2) + (this.radarBuffTimer > 0 ? 2 : 0);
+    const barrelRange =
+      3 + meta.radarLevel + (this.radarBuffTimer > 0 ? 4 : 0);
+
+    for (const t of this.tanks) {
+      if (t.isPlayer) {
+        this.fogOfWar.revealForTank(
+          this.world,
+          t.x,
+          t.z,
+          t.turretYaw,
+          surroundRadius,
+          barrelRange
+        );
+      }
+    }
+    this.fogOfWar.commitFrame();
+
+    // Fog > 20% hides enemy tanks
+    for (const t of this.tanks) {
+      if (!t.isPlayer) {
+        t.rig.root.visible = this.fogOfWar.getFogAtWorld(t.x, t.z) <= 0.2;
+      }
+    }
+    // Powerups & enemy bullets visible once terrain is explored (fog <= 85%)
+    for (const p of this.powerups) {
+      p.mesh.visible = this.fogOfWar.getFogAtWorld(p.x, p.z) <= 0.85;
+    }
+    for (const b of this.bullets) {
+      b.mesh.visible = b.isPlayer || this.fogOfWar.getFogAtWorld(b.x, b.z) <= 0.85;
+    }
+    for (const w of this.wrecks) {
+      w.root.visible = this.fogOfWar.getFogAtWorld(w.x, w.z) <= 0.85;
+    }
+  }
+
+  private spawnWreck(tank: TankEntity): void {
+    const rig = tank.rig;
+    rig.shieldMesh.visible = false;
+
+    // Knock turret & hull slightly askew to look blown out
+    rig.hull.rotation.z = (Math.random() - 0.5) * 0.22;
+    rig.turret.rotation.x = (Math.random() - 0.5) * 0.35;
+    rig.turret.rotation.z = (Math.random() - 0.5) * 0.35;
+    rig.turret.position.y -= 0.06;
+
+    const materials: THREE.MeshStandardMaterial[] = [];
+    rig.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj !== rig.shieldMesh) {
+        const mat = obj.material;
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          mat.color.set('#2c2623');
+          mat.emissive.set('#ff4500');
+          mat.emissiveIntensity = 0.7;
+          mat.roughness = 0.95;
+          mat.metalness = 0.15;
+          mat.transparent = true;
+          mat.opacity = 1.0;
+          if (!materials.includes(mat)) materials.push(mat);
+        }
+      }
+    });
+
+    this.wrecks.push({
+      x: tank.x,
+      z: tank.z,
+      life: 4.5,
+      maxLife: 4.5,
+      root: rig.root,
+      materials,
+      smokeTimer: 0.2,
+    });
+  }
+
+  private updateWrecks(dt: number): void {
+    for (let i = this.wrecks.length - 1; i >= 0; i--) {
+      const w = this.wrecks[i];
+      w.life -= dt;
+
+      if (w.life <= 0) {
+        this.scene.remove(w.root);
+        this.wrecks.splice(i, 1);
+        continue;
+      }
+
+      // Cool down ember glow over first 1.5s, fade opacity over remaining 3.0s
+      const fadeProgress = Math.min(1, w.life / 3.0);
+      const ember = Math.max(0, (w.life - 3.0) / 1.5) * 0.7;
+      for (const mat of w.materials) {
+        mat.opacity = fadeProgress;
+        mat.emissiveIntensity = ember;
+      }
+
+      w.smokeTimer -= dt;
+      if (w.smokeTimer <= 0 && w.life > 1.8) {
+        w.smokeTimer = 0.35;
+        if (this.fogOfWar.getFogAtWorld(w.x, w.z) <= 0.85) {
+          this.particles.spawnDebris(w.x, 0.45, w.z, '#3a3532', 1);
+        }
+      }
     }
   }
 
@@ -949,6 +1102,7 @@ export class TankGameEngine {
       sessionScrap: this.sessionScrap,
       freezeTimer: this.freezeTimer,
       fortifyTimer: this.fortifyTimer,
+      radarBuffTimer: this.radarBuffTimer,
       baseAlive: this.world?.baseAlive ?? true,
     });
   }
@@ -983,9 +1137,11 @@ export class TankGameEngine {
     for (const t of this.tanks) this.scene.remove(t.rig.root);
     for (const b of this.bullets) this.scene.remove(b.mesh);
     for (const p of this.powerups) this.scene.remove(p.mesh);
+    for (const w of this.wrecks) this.scene.remove(w.root);
     this.tanks = [];
     this.bullets = [];
     this.powerups = [];
+    this.wrecks = [];
     this.particles.clearTreads();
   }
 
@@ -1038,6 +1194,7 @@ export class TankGameEngine {
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('resize', this.onResize);
     this.clearEntities();
+    this.fogOfWar.disposeMesh();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

@@ -76,6 +76,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sessionScrap: 0,
     freezeTimer: 0,
     fortifyTimer: 0,
+    radarBuffTimer: 0,
     baseAlive: true,
     highQuality: true,
   },

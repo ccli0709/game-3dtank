@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GridWorld, SUB_DIV, SUB_SIZE, TILE_SIZE } from '../core/physics/GridWorld';
 import type { CustomTextureAsset, TileDefinition } from '../types/game';
-import { loadCustomTexture } from './ProceduralTextures';
+import { getBumpTexture, loadCustomTexture } from './ProceduralTextures';
 
 export class MapRenderer {
   private group = new THREE.Group();
@@ -38,9 +38,13 @@ export class MapRenderer {
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
       map: groundTex,
-      color: groundDef?.visual.colorTint ?? '#6e5c49',
-      roughness: groundDef?.visual.roughness ?? 0.92,
-      metalness: groundDef?.visual.metalness ?? 0.05,
+      bumpMap: groundDef?.visual.diffuseTextureId ? undefined : getBumpTexture('empty'),
+      bumpScale: 0.07,
+      color: groundDef?.visual.diffuseTextureId
+        ? '#ffffff'
+        : groundDef?.visual.colorTint ?? '#e6cfa8',
+      roughness: groundDef?.visual.roughness ?? 0.9,
+      metalness: groundDef?.visual.metalness ?? 0.03,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.receiveShadow = true;
@@ -113,6 +117,8 @@ export class MapRenderer {
       );
       const mat = new THREE.MeshStandardMaterial({
         map: tex,
+        bumpMap: def.visual.diffuseTextureId ? undefined : getBumpTexture(tileId),
+        bumpScale: 0.06,
         color: def.visual.diffuseTextureId ? '#ffffff' : def.visual.colorTint,
         roughness: def.visual.roughness,
         metalness: def.visual.metalness,

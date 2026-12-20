@@ -37,8 +37,8 @@ const UPGRADE_ITEMS: {
   },
   {
     key: 'radarLevel',
-    title: '戰術後勤雷達',
-    desc: '廢料獲取 +15%/級，道具掉落率與持續時間提升',
+    title: '戰術偵察雷達',
+    desc: '永久擴大戰爭迷霧偵測距離（砲口直線 +1 格/級，每 2 級周圍 +1 格），並提升廢料掉落與道具時效',
     icon: <Radar className="h-6 w-6 text-purple-400" />,
     baseCost: 65,
   },

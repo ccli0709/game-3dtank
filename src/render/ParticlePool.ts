@@ -31,7 +31,8 @@ interface FlashLight {
 
 const MAX_DEBRIS = 220;
 const MAX_BURSTS = 180;
-const MAX_TREADS = 600;
+const MAX_TREADS = 900;
+const TREAD_LIFETIME = 8.5;
 const MAX_LIGHTS = 8;
 
 export class ParticlePool {
@@ -43,6 +44,8 @@ export class ParticlePool {
 
   private treadMesh: THREE.InstancedMesh;
   private treadCursor = 0;
+  private treadAges = new Float32Array(MAX_TREADS);
+  private treadAlphaAttr: THREE.InstancedBufferAttribute;
 
   private lights: FlashLight[] = [];
   private dummy = new THREE.Object3D();
@@ -106,15 +109,42 @@ export class ParticlePool {
       this.burstMesh.setColorAt(i, new THREE.Color('#ff8822'));
     }
 
-    // 3. Persistent Tank Tread Marks (Ring Buffer)
-    const treadGeo = new THREE.PlaneGeometry(0.28, 0.24);
+    // 3. Persistent Tank Tread Marks (Ring Buffer with smooth time fade)
+    const treadGeo = new THREE.PlaneGeometry(0.3, 0.24);
     treadGeo.rotateX(-Math.PI / 2);
+    this.treadAlphaAttr = new THREE.InstancedBufferAttribute(
+      new Float32Array(MAX_TREADS),
+      1
+    );
+    this.treadAlphaAttr.setUsage(THREE.DynamicDrawUsage);
+    treadGeo.setAttribute('aAlpha', this.treadAlphaAttr);
+
     const treadMat = new THREE.MeshBasicMaterial({
-      color: '#292018',
+      color: '#3a2918',
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.65,
       depthWrite: false,
     });
+    treadMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float aAlpha;\nvarying float vAlpha;'
+        )
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvAlpha = aAlpha;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying float vAlpha;'
+        )
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.a *= vAlpha;'
+        );
+    };
     this.treadMesh = new THREE.InstancedMesh(treadGeo, treadMat, MAX_TREADS);
     this.treadMesh.frustumCulled = false;
     scene.add(this.treadMesh);
@@ -123,6 +153,7 @@ export class ParticlePool {
       this.dummy.scale.set(0, 0, 0);
       this.dummy.updateMatrix();
       this.treadMesh.setMatrixAt(i, this.dummy.matrix);
+      this.treadAlphaAttr.setX(i, 0);
     }
 
     // 4. Pooled PointLights for muzzle flashes & explosions
@@ -234,13 +265,16 @@ export class ParticlePool {
     for (const [tx, tz] of tracks) {
       const idx = this.treadCursor;
       this.treadCursor = (this.treadCursor + 1) % MAX_TREADS;
-      this.dummy.position.set(tx, 0.025, tz);
+      this.dummy.position.set(tx, 0.032, tz);
       this.dummy.rotation.set(0, yaw, 0);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.treadMesh.setMatrixAt(idx, this.dummy.matrix);
+      this.treadAges[idx] = TREAD_LIFETIME;
+      this.treadAlphaAttr.setX(idx, 1.0);
     }
     this.treadMesh.instanceMatrix.needsUpdate = true;
+    this.treadAlphaAttr.needsUpdate = true;
   }
 
   public clearTreads(): void {
@@ -248,8 +282,11 @@ export class ParticlePool {
     this.dummy.updateMatrix();
     for (let i = 0; i < MAX_TREADS; i++) {
       this.treadMesh.setMatrixAt(i, this.dummy.matrix);
+      this.treadAges[i] = 0;
+      this.treadAlphaAttr.setX(i, 0);
     }
     this.treadMesh.instanceMatrix.needsUpdate = true;
+    this.treadAlphaAttr.needsUpdate = true;
     this.treadCursor = 0;
   }
 
@@ -337,6 +374,18 @@ export class ParticlePool {
     if (burstsDirty) {
       this.burstMesh.instanceMatrix.needsUpdate = true;
       if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
+    }
+
+    let treadsDirty = false;
+    for (let i = 0; i < MAX_TREADS; i++) {
+      if (this.treadAges[i] > 0) {
+        this.treadAges[i] = Math.max(0, this.treadAges[i] - dt);
+        this.treadAlphaAttr.setX(i, this.treadAges[i] / TREAD_LIFETIME);
+        treadsDirty = true;
+      }
+    }
+    if (treadsDirty) {
+      this.treadAlphaAttr.needsUpdate = true;
     }
 
     for (const fl of this.lights) {

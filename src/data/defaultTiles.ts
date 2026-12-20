@@ -3,7 +3,7 @@ import type { TileDefinition } from '../types/game';
 export const DEFAULT_TILES: TileDefinition[] = [
   {
     id: 'empty',
-    name: '戰場泥地',
+    name: '戰場黃土地',
     category: 'ground',
     subGridSize: 1,
     hp: -1,
@@ -15,9 +15,9 @@ export const DEFAULT_TILES: TileDefinition[] = [
     stealthCover: false,
     visual: {
       height: 0,
-      colorTint: '#6e5c49',
-      roughness: 0.92,
-      metalness: 0.05,
+      colorTint: '#e6cfa8',
+      roughness: 0.9,
+      metalness: 0.03,
     },
   },
   {
@@ -34,9 +34,9 @@ export const DEFAULT_TILES: TileDefinition[] = [
     stealthCover: false,
     visual: {
       height: 1.55,
-      colorTint: '#b84b2c',
-      roughness: 0.85,
-      metalness: 0.05,
+      colorTint: '#ffffff',
+      roughness: 0.82,
+      metalness: 0.06,
     },
   },
   {
@@ -53,9 +53,9 @@ export const DEFAULT_TILES: TileDefinition[] = [
     stealthCover: false,
     visual: {
       height: 1.65,
-      colorTint: '#a6b0ba',
-      roughness: 0.38,
-      metalness: 0.72,
+      colorTint: '#e2e8f0',
+      roughness: 0.32,
+      metalness: 0.78,
     },
   },
   {
@@ -72,10 +72,10 @@ export const DEFAULT_TILES: TileDefinition[] = [
     stealthCover: true,
     visual: {
       height: 1.75,
-      colorTint: '#3e7a2c',
-      roughness: 0.9,
+      colorTint: '#ffffff',
+      roughness: 0.85,
       metalness: 0.02,
-      opacity: 0.92,
+      opacity: 0.94,
     },
   },
   {

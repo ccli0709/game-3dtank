@@ -60,7 +60,8 @@ export type PowerupType =
   | 'clock'
   | 'grenade'
   | 'tank'
-  | 'scrap';
+  | 'scrap'
+  | 'radar';
 
 export interface MetaUpgrades {
   armorLevel: number;  // +1 starting lives / longer shield
@@ -94,6 +95,7 @@ export interface GameHudState {
   sessionScrap: number;
   freezeTimer: number;
   fortifyTimer: number;
+  radarBuffTimer: number;
   baseAlive: boolean;
   highQuality: boolean;
 }

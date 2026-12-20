@@ -10,6 +10,7 @@ import {
   Wrench,
   Gamepad2,
   LogOut,
+  Radar,
 } from 'lucide-react';
 import { audioSynth } from '../core/engine/AudioSynth';
 import { useGameStore } from '../store/useGameStore';
@@ -75,6 +76,12 @@ export const HUD: React.FC<HUDProps> = ({
             <div className="flex items-center gap-1.5 rounded-lg bg-stone-600/90 px-3 py-1.5 text-xs font-bold text-amber-300 shadow">
               <Shield className="h-4 w-4" />
               鋼牆護城 {hud.fortifyTimer.toFixed(1)}s
+            </div>
+          )}
+          {hud.radarBuffTimer > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg bg-teal-600/90 px-3 py-1.5 text-xs font-bold text-white shadow">
+              <Radar className="h-4 w-4 animate-pulse" />
+              雷達偵察 {hud.radarBuffTimer.toFixed(1)}s
             </div>
           )}
         </div>
