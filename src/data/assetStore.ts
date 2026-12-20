@@ -20,6 +20,10 @@ export const DEFAULT_META_UPGRADES: MetaUpgrades = {
   cannonLevel: 0,
   engineLevel: 0,
   radarLevel: 0,
+  baseRadarLevel: 0,
+  fireLevel: 0,
+  poisonLevel: 0,
+  iceLevel: 0,
 };
 
 export async function loadPersistedData(): Promise<{
@@ -44,7 +48,7 @@ export async function loadPersistedData(): Promise<{
     textures: textures ?? [],
     customTiles: customTiles ?? [],
     customLevels: customLevels ?? [],
-    meta: meta ?? { ...DEFAULT_META_UPGRADES },
+    meta: { ...DEFAULT_META_UPGRADES, ...(meta ?? {}) },
     scrap: scrap ?? 100, // Start with 100 scrap so player can test the garage immediately
     highScore: highScore ?? 0,
   };

@@ -54,6 +54,8 @@ export const MapEditorModal: React.FC<MapEditorModalProps> = ({
     upsertTile,
     deleteCustomTile,
     upsertLevel,
+    scrap,
+    addScrap,
   } = useGameStore();
 
   const [tab, setTab] = useState<EditorTab>('map');
@@ -254,6 +256,16 @@ export const MapEditorModal: React.FC<MapEditorModalProps> = ({
                 {notice}
               </span>
             )}
+            <button
+              onClick={() => {
+                addScrap(10000);
+                flashNotice(`已增加 10,000 廢料（目前：${scrap + 10000}）`);
+              }}
+              className="rounded-lg border border-orange-500/40 bg-orange-950/70 px-3 py-1.5 text-xs font-bold text-orange-300 hover:bg-orange-900/80"
+              title="測試用：立即獲得 10,000 廢料"
+            >
+              +10000 廢料 (測試)
+            </button>
             <button
               onClick={handleExportJson}
               className="flex items-center gap-1 rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-700"

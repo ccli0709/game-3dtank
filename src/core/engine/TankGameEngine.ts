@@ -5,6 +5,7 @@ import { ParticlePool } from '../../render/ParticlePool';
 import { createTankRig, type TankVisualRig } from '../../render/TankMesh';
 import { useGameStore } from '../../store/useGameStore';
 import type {
+  BulletElement,
   ControlMode,
   CustomTextureAsset,
   EnemyType,
@@ -38,6 +39,9 @@ interface TankEntity {
   aiTurnTimer: number;
   aiShootTimer: number;
   aiDir: number; // 0:N, 1:E, 2:S, 3:W
+  poisonTimer: number;
+  poisonTickTimer: number;
+  chillTimer: number;
   rig: TankVisualRig;
 }
 
@@ -52,6 +56,15 @@ interface BulletEntity {
   dz: number;
   speed: number;
   tier: number;
+  element: BulletElement;
+  mesh: THREE.Mesh;
+}
+
+interface FireZoneEntity {
+  x: number;
+  z: number;
+  life: number;
+  tickTimer: number;
   mesh: THREE.Mesh;
 }
 
@@ -117,6 +130,7 @@ export class TankGameEngine {
   private bullets: BulletEntity[] = [];
   private powerups: PowerupEntity[] = [];
   private wrecks: WreckEntity[] = [];
+  private fireZones: FireZoneEntity[] = [];
   private enemySpawnList: { type: EnemyType; isBonusCarrier: boolean }[] = [];
 
   private nextBulletId = 1;
@@ -324,6 +338,9 @@ export class TankGameEngine {
       aiTurnTimer: 0,
       aiShootTimer: 0,
       aiDir: 0,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      chillTimer: 0,
       rig,
     };
     this.tanks.push(tank);
@@ -374,6 +391,9 @@ export class TankGameEngine {
       aiTurnTimer: 1.5 + Math.random() * 2,
       aiShootTimer: 0.8 + Math.random() * 1.2,
       aiDir: 2,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      chillTimer: 0,
       rig,
     };
     this.tanks.push(tank);
@@ -467,7 +487,10 @@ export class TankGameEngine {
     }
 
     // Update Bullets
-    this.updateBullets(dt);
+    this.updateBullets(dt, meta);
+
+    // Update Fire Zones
+    this.updateFireZones(dt);
 
     // Update Powerups
     this.updatePowerups(dt, meta);
@@ -591,28 +614,62 @@ export class TankGameEngine {
 
   private updateEnemyTank(tank: TankEntity, dt: number): void {
     const cfg = ENEMY_CONFIG[tank.enemyType ?? 'standard'];
+    const meta = useGameStore.getState().meta;
+
+    // Ice chill slow
+    let slowFactor = 1.0;
+    if (tank.chillTimer > 0) {
+      tank.chillTimer = Math.max(0, tank.chillTimer - dt);
+      slowFactor = Math.max(0.28, 1 - (0.35 + meta.iceLevel * 0.08));
+    }
+
+    // Poison DoT
+    if (tank.poisonTimer > 0) {
+      tank.poisonTimer = Math.max(0, tank.poisonTimer - dt);
+      tank.poisonTickTimer -= dt;
+      if (tank.poisonTickTimer <= 0) {
+        tank.poisonTickTimer = 1.1;
+        this.particles.spawnDebris(tank.x, 0.7, tank.z, '#4ade80', 3);
+        const idx = this.tanks.indexOf(tank);
+        if (idx >= 0) {
+          this.damageTank(tank, idx, 0, 'none', true);
+          if (tank.hp <= 0) return;
+        }
+      }
+    }
+
+    // Visual status tinting
+    if (tank.poisonTimer > 0) {
+      tank.rig.hullMat.emissive.set('#22c55e');
+      tank.rig.hullMat.emissiveIntensity = 0.45;
+    } else if (tank.chillTimer > 0) {
+      tank.rig.hullMat.emissive.set('#38bdf8');
+      tank.rig.hullMat.emissiveIntensity = 0.45;
+    } else {
+      tank.rig.hullMat.emissiveIntensity = 0;
+    }
+
     const dv = DIR_VECTORS[tank.aiDir];
-    tank.vx = dv.x * cfg.speed;
-    tank.vz = dv.z * cfg.speed;
+    tank.vx = dv.x * cfg.speed * slowFactor;
+    tank.vz = dv.z * cfg.speed * slowFactor;
     tank.hullYaw = dv.yaw;
     tank.turretYaw = dv.yaw;
 
     const collided = this.moveTankWithCollision(tank, dt);
     tank.aiTurnTimer -= dt;
-    tank.aiShootTimer -= dt;
+    tank.aiShootTimer -= dt * slowFactor;
 
     if (collided || tank.aiTurnTimer <= 0) {
-      // Bias slightly toward South (+Z, Eagle Base)
       const roll = Math.random();
-      if (roll < 0.4) tank.aiDir = 2; // South
+      if (roll < 0.4) tank.aiDir = 2;
       else tank.aiDir = Math.floor(Math.random() * 4);
       tank.aiTurnTimer = 1.2 + Math.random() * 2.2;
     }
 
     if (tank.aiShootTimer <= 0 && tank.cooldown <= 0) {
-      this.spawnBullet(tank, cfg.bulletSpeed);
-      tank.cooldown = cfg.reload;
-      tank.aiShootTimer = cfg.reload + Math.random() * 1.1;
+      this.spawnBullet(tank, cfg.bulletSpeed, 'none');
+      tank.cooldown = cfg.reload / slowFactor;
+      tank.aiShootTimer = cfg.reload / slowFactor + Math.random() * 1.1;
     }
   }
 
@@ -663,28 +720,48 @@ export class TankGameEngine {
     return hit;
   }
 
+  private pickRandomBulletElement(meta: MetaUpgrades): BulletElement {
+    const pool: { el: BulletElement; weight: number }[] = [];
+    if (meta.fireLevel > 0) pool.push({ el: 'fire', weight: meta.fireLevel });
+    if (meta.poisonLevel > 0) pool.push({ el: 'poison', weight: meta.poisonLevel });
+    if (meta.iceLevel > 0) pool.push({ el: 'ice', weight: meta.iceLevel });
+    if (pool.length === 0) return 'none';
+
+    const total = pool.reduce((s, p) => s + p.weight, 0);
+    let r = Math.random() * total;
+    for (const p of pool) {
+      r -= p.weight;
+      if (r <= 0) return p.el;
+    }
+    return pool[0].el;
+  }
+
   private tryFirePlayer(tank: TankEntity, meta: MetaUpgrades): void {
     const activeOwned = this.bullets.filter((b) => b.ownerId === tank.id).length;
     const maxBullets = tank.tier >= 2 ? 2 : 1;
     if (activeOwned >= maxBullets) return;
 
     const speed = (14 + tank.tier * 2.5) * (1 + meta.cannonLevel * 0.1);
-    this.spawnBullet(tank, speed);
+    const element = this.pickRandomBulletElement(meta);
+    this.spawnBullet(tank, speed, element);
     const baseReload = tank.tier >= 1 ? 0.34 : 0.46;
     tank.cooldown = baseReload * Math.max(0.55, 1 - meta.cannonLevel * 0.08);
     audioSynth.playShoot(tank.tier);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.08);
   }
 
-  private spawnBullet(tank: TankEntity, speed: number): void {
+  private spawnBullet(tank: TankEntity, speed: number, element: BulletElement): void {
     const muzzleWorld = new THREE.Vector3();
     tank.rig.muzzlePoint.getWorldPosition(muzzleWorld);
     const dx = Math.sin(tank.turretYaw);
     const dz = Math.cos(tank.turretYaw);
 
-    const mat = new THREE.MeshBasicMaterial({
-      color: tank.tier >= 3 ? '#38bdf8' : tank.isPlayer ? '#fde047' : '#ff7b54',
-    });
+    let color = tank.tier >= 3 ? '#38bdf8' : tank.isPlayer ? '#fde047' : '#ff7b54';
+    if (element === 'fire') color = '#ff5511';
+    else if (element === 'poison') color = '#4ade80';
+    else if (element === 'ice') color = '#38bdf8';
+
+    const mat = new THREE.MeshBasicMaterial({ color });
     const mesh = new THREE.Mesh(this.bulletGeo, mat);
     mesh.position.set(muzzleWorld.x, 0.68, muzzleWorld.z);
     this.scene.add(mesh);
@@ -702,24 +779,37 @@ export class TankGameEngine {
       dz,
       speed,
       tier: tank.tier,
+      element,
       mesh,
     });
   }
 
-  private updateBullets(dt: number): void {
+  private updateBullets(dt: number, meta: MetaUpgrades): void {
     if (!this.world) return;
     const toRemove = new Set<number>();
 
     for (const b of this.bullets) {
       if (toRemove.has(b.id)) continue;
 
-      // Sub-step twice to prevent tunneling at high speed
       const steps = 2;
       const stepDt = dt / steps;
 
       for (let s = 0; s < steps; s++) {
         b.x += b.dx * b.speed * stepDt;
         b.z += b.dz * b.speed * stepDt;
+
+        // Fire bullets burn grass/bushes & wooden tiles along flight path
+        if (b.element === 'fire') {
+          const burnRes = this.world.burnFlammableAt(b.x, b.z);
+          if (burnRes.burnedCover) {
+            this.mapRenderer.removeCoverAt(burnRes.tr, burnRes.tc);
+            this.particles.spawnExplosion(b.x, 0.6, b.z, false);
+            this.spawnFireZone(b.x, b.z, meta.fireLevel);
+          } else if (burnRes.burnedWall) {
+            this.mapRenderer.syncWalls(this.world);
+            this.particles.spawnDebris(b.x, 0.6, b.z, burnRes.color, 8);
+          }
+        }
 
         // 1. Bullet vs Bullet
         let canceled = false;
@@ -739,6 +829,9 @@ export class TankGameEngine {
         const hitRes = this.world.testBulletHit(b.x, b.z, 0.22, b.tier);
         if (hitRes.hit) {
           toRemove.add(b.id);
+          if (b.element === 'fire') {
+            this.spawnFireZone(b.x, b.z, meta.fireLevel);
+          }
           if (hitRes.hitBase) {
             this.particles.spawnExplosion(b.x, 0.8, b.z, true);
             this.shakeIntensity = 0.55;
@@ -767,7 +860,10 @@ export class TankGameEngine {
           if (Math.hypot(b.x - t.x, b.z - t.z) < t.radius + 0.16) {
             toRemove.add(b.id);
             hitTank = true;
-            this.damageTank(t, i, b.tier);
+            if (b.element === 'fire') {
+              this.spawnFireZone(t.x, t.z, meta.fireLevel);
+            }
+            this.damageTank(t, i, b.tier, b.element, false);
             break;
           }
         }
@@ -788,14 +884,73 @@ export class TankGameEngine {
     }
   }
 
-  private damageTank(tank: TankEntity, index: number, bulletTier: number): void {
+  private spawnFireZone(x: number, z: number, fireLevel: number): void {
+    if (!this.world) return;
+    // Align to tile center or impact
+    const dur = 2.5 + fireLevel * 0.8;
+    const geo = new THREE.PlaneGeometry(1.7, 1.7);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ff5511',
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 0.05, z);
+    this.scene.add(mesh);
+
+    this.fireZones.push({ x, z, life: dur, tickTimer: 0.35, mesh });
+  }
+
+  private updateFireZones(dt: number): void {
+    for (let i = this.fireZones.length - 1; i >= 0; i--) {
+      const fz = this.fireZones[i];
+      fz.life -= dt;
+      if (fz.life <= 0) {
+        this.scene.remove(fz.mesh);
+        fz.mesh.geometry.dispose();
+        (fz.mesh.material as THREE.Material).dispose();
+        this.fireZones.splice(i, 1);
+        continue;
+      }
+
+      const mat = fz.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.min(0.6, (fz.life / 1.5) * 0.55) * (0.8 + Math.sin(this.elapsedTime * 18) * 0.2);
+
+      fz.tickTimer -= dt;
+      if (fz.tickTimer <= 0) {
+        fz.tickTimer = 1.0;
+        if (this.fogOfWar.getFogAtWorld(fz.x, fz.z) <= 0.85) {
+          this.particles.spawnExplosion(fz.x, 0.25, fz.z, false);
+        }
+        // Damage enemy tanks standing in fire
+        for (let ti = this.tanks.length - 1; ti >= 0; ti--) {
+          const t = this.tanks[ti];
+          if (t.isPlayer) continue;
+          if (Math.hypot(t.x - fz.x, t.z - fz.z) < t.radius + 0.85) {
+            this.damageTank(t, ti, 0, 'none', true);
+          }
+        }
+      }
+    }
+  }
+
+  private damageTank(
+    tank: TankEntity,
+    index: number,
+    bulletTier: number,
+    element: BulletElement,
+    isDot = false
+  ): void {
     if (tank.shieldTimer > 0) {
       this.particles.spawnExplosion(tank.x, 0.7, tank.z, false);
       audioSynth.playSteelRicochet();
       return;
     }
 
-    const dmg = bulletTier >= 3 ? 2 : 1;
+    const meta = useGameStore.getState().meta;
+    const dmg = !isDot && bulletTier >= 3 ? 2 : 1;
     tank.hp -= dmg;
 
     if (tank.hp <= 0) {
@@ -819,18 +974,29 @@ export class TankGameEngine {
         }
       } else {
         const cfg = ENEMY_CONFIG[tank.enemyType ?? 'standard'];
-        const radarBonus = 1 + useGameStore.getState().meta.radarLevel * 0.15;
+        const radarBonus = 1 + meta.radarLevel * 0.15;
         this.score += cfg.score;
         this.sessionScrap += Math.round(cfg.scrap * radarBonus);
 
-        if (tank.isBonusCarrier || Math.random() < 0.15 + useGameStore.getState().meta.radarLevel * 0.04) {
+        if (tank.isBonusCarrier || Math.random() < 0.15 + meta.radarLevel * 0.04) {
           this.spawnPowerup(tank.x, tank.z);
         }
       }
     } else {
-      // Heavy tank armor hit feedback
-      this.particles.spawnExplosion(tank.x, 0.7, tank.z, false);
-      audioSynth.playSteelRicochet();
+      // Apply elemental status effects on surviving enemies
+      if (!tank.isPlayer) {
+        if (element === 'poison') {
+          tank.poisonTimer = 3.5 + meta.poisonLevel * 1.0;
+          tank.poisonTickTimer = 1.1;
+        } else if (element === 'ice') {
+          tank.chillTimer = 3.0 + meta.iceLevel * 1.0;
+        }
+      }
+
+      if (!isDot) {
+        this.particles.spawnExplosion(tank.x, 0.7, tank.z, false);
+        audioSynth.playSteelRicochet();
+      }
       const tintMap = ['#ef4444', '#f97316', '#eab308', '#3b5d8f'];
       const nextColor = tintMap[Math.min(3, tank.hp - 1)];
       tank.rig.hullMat.color.set(nextColor);
@@ -967,6 +1133,13 @@ export class TankGameEngine {
           barrelRange
         );
       }
+    }
+    if (this.world.baseAlive && meta.baseRadarLevel > 0) {
+      this.fogOfWar.revealAroundTile(
+        this.world.basePos[0],
+        this.world.basePos[1],
+        meta.baseRadarLevel
+      );
     }
     this.fogOfWar.commitFrame();
 
@@ -1138,10 +1311,16 @@ export class TankGameEngine {
     for (const b of this.bullets) this.scene.remove(b.mesh);
     for (const p of this.powerups) this.scene.remove(p.mesh);
     for (const w of this.wrecks) this.scene.remove(w.root);
+    for (const fz of this.fireZones) {
+      this.scene.remove(fz.mesh);
+      fz.mesh.geometry.dispose();
+      (fz.mesh.material as THREE.Material).dispose();
+    }
     this.tanks = [];
     this.bullets = [];
     this.powerups = [];
     this.wrecks = [];
+    this.fireZones = [];
     this.particles.clearTreads();
   }
 

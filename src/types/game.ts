@@ -63,11 +63,17 @@ export type PowerupType =
   | 'scrap'
   | 'radar';
 
+export type BulletElement = 'none' | 'fire' | 'poison' | 'ice';
+
 export interface MetaUpgrades {
-  armorLevel: number;  // +1 starting lives / longer shield
-  cannonLevel: number; // faster reload & shell speed
-  engineLevel: number; // faster tank movement & turn
-  radarLevel: number;  // higher scrap & powerup drop rate
+  armorLevel: number;     // +1 starting lives / longer shield
+  cannonLevel: number;    // faster reload & shell speed
+  engineLevel: number;    // faster tank movement & turn
+  radarLevel: number;     // player fog detection & scrap/powerup bonus
+  baseRadarLevel: number; // Eagle Base fog detection radius (0..5)
+  fireLevel: number;      // Fire shell: burn zones & burns grass/wood
+  poisonLevel: number;    // Poison shell: DoT on hit enemies
+  iceLevel: number;       // Ice shell: slows hit enemies
 }
 
 export interface CustomTextureAsset {

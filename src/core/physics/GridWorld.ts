@@ -279,6 +279,48 @@ export class GridWorld {
   }
 
   /**
+   * Burns flammable cover (bushes/grass) or wooden custom tiles at world position (x, z).
+   */
+  public burnFlammableAt(
+    x: number,
+    z: number
+  ): { burnedCover: boolean; burnedWall: boolean; tr: number; tc: number; color: string } {
+    const { sr, sc } = this.worldToSub(x, z);
+    if (sr < 0 || sr >= this.subH || sc < 0 || sc >= this.subW) {
+      return { burnedCover: false, burnedWall: false, tr: -1, tc: -1, color: '#3e7a2c' };
+    }
+    const cell = this.subGrid[sr][sc];
+    if (!cell.alive) {
+      return { burnedCover: false, burnedWall: false, tr: -1, tc: -1, color: '#3e7a2c' };
+    }
+    const def = this.getDef(cell.tileId);
+    const isFlammable =
+      def.category === 'cover' ||
+      /wood|grass|bush|木|草/i.test(`${def.id} ${def.name}`);
+    if (!isFlammable) {
+      return { burnedCover: false, burnedWall: false, tr: -1, tc: -1, color: def.visual.colorTint };
+    }
+
+    const tr = Math.floor(sr / SUB_DIV);
+    const tc = Math.floor(sc / SUB_DIV);
+    if (def.category === 'cover') {
+      for (let r = tr * SUB_DIV; r < (tr + 1) * SUB_DIV; r++) {
+        for (let c = tc * SUB_DIV; c < (tc + 1) * SUB_DIV; c++) {
+          if (this.subGrid[r]?.[c]) {
+            this.subGrid[r][c].alive = false;
+            this.subGrid[r][c].tileId = 'empty';
+          }
+        }
+      }
+      return { burnedCover: true, burnedWall: false, tr, tc, color: def.visual.colorTint };
+    }
+
+    cell.alive = false;
+    cell.tileId = 'empty';
+    return { burnedCover: false, burnedWall: true, tr, tc, color: def.visual.colorTint };
+  }
+
+  /**
    * Shovel powerup: fortifies the 1-tile ring around Base with Steel, or restores it.
    */
   public setBaseFortified(fortify: boolean): void {

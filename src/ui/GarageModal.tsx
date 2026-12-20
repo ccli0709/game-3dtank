@@ -1,5 +1,16 @@
 import React from 'react';
-import { Crosshair, Gauge, Radar, Shield, Wrench, X } from 'lucide-react';
+import {
+  Crosshair,
+  Eye,
+  Flame,
+  Gauge,
+  Radar,
+  Shield,
+  Skull,
+  Snowflake,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import type { MetaUpgrades } from '../types/game';
 
@@ -42,6 +53,34 @@ const UPGRADE_ITEMS: {
     icon: <Radar className="h-6 w-6 text-purple-400" />,
     baseCost: 65,
   },
+  {
+    key: 'baseRadarLevel',
+    title: '基地老鷹偵測雷達',
+    desc: '初始 0 格，每級永久擴大老鷹指揮部周圍 1 格戰爭迷霧偵測範圍（最高 5 格）',
+    icon: <Eye className="h-6 w-6 text-yellow-400" />,
+    baseCost: 50,
+  },
+  {
+    key: 'fireLevel',
+    title: '火焰元素彈頭',
+    desc: '解鎖隨機附著火彈：可燒毀草叢與木製地塊，並延長爆炸地面燃燒持續傷害時間',
+    icon: <Flame className="h-6 w-6 text-orange-500" />,
+    baseCost: 75,
+  },
+  {
+    key: 'poisonLevel',
+    title: '劇毒元素彈頭',
+    desc: '解鎖隨機附著毒彈：命中敵軍後造成持續性毒素傷害（每級延長中毒時間）',
+    icon: <Skull className="h-6 w-6 text-emerald-400" />,
+    baseCost: 75,
+  },
+  {
+    key: 'iceLevel',
+    title: '寒冰元素彈頭',
+    desc: '解鎖隨機附著冰彈：命中敵軍後大幅減緩其移動速度與射速',
+    icon: <Snowflake className="h-6 w-6 text-cyan-400" />,
+    baseCost: 75,
+  },
 ];
 
 export const GarageModal: React.FC<GarageModalProps> = ({ onClose }) => {
@@ -49,7 +88,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-2xl border border-stone-700 bg-stone-900 p-6 shadow-2xl">
+      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-stone-700 bg-stone-900 p-6 shadow-2xl">
         <div className="flex items-center justify-between border-b border-stone-800 pb-4">
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-amber-500/20 p-2.5">
@@ -74,7 +113,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({ onClose }) => {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-4">
           {UPGRADE_ITEMS.map((item) => {
             const level = meta[item.key];
             const isMax = level >= 5;

@@ -6,7 +6,7 @@ import { getBumpTexture, loadCustomTexture } from './ProceduralTextures';
 export class MapRenderer {
   private group = new THREE.Group();
   private wallMeshes = new Map<string, THREE.InstancedMesh>();
-  private bushEntries: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private bushEntries: { mesh: THREE.Mesh; x: number; z: number; tr: number; tc: number }[] = [];
   private waterMeshes: THREE.Mesh[] = [];
   private eagleMesh: THREE.Mesh | null = null;
   private baseLights: THREE.PointLight[] = [];
@@ -67,8 +67,10 @@ export class MapRenderer {
         if (def.category === 'cover') {
           // Render cover (bushes) at tile granularity (even sr/sc) for lush clusters
           if (sr % SUB_DIV === 0 && sc % SUB_DIV === 0) {
-            const pos = world.tileToWorld(sr / SUB_DIV, sc / SUB_DIV);
-            this.spawnBushCluster(pos.x, pos.z, def, customTextures);
+            const tr = sr / SUB_DIV;
+            const tc = sc / SUB_DIV;
+            const pos = world.tileToWorld(tr, tc);
+            this.spawnBushCluster(pos.x, pos.z, tr, tc, def, customTextures);
           }
           continue;
         }
@@ -221,6 +223,8 @@ export class MapRenderer {
   private spawnBushCluster(
     x: number,
     z: number,
+    tr: number,
+    tc: number,
     def: TileDefinition,
     customTextures: CustomTextureAsset[]
   ): void {
@@ -243,7 +247,19 @@ export class MapRenderer {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    this.bushEntries.push({ mesh, x, z });
+    this.bushEntries.push({ mesh, x, z, tr, tc });
+  }
+
+  public removeCoverAt(tr: number, tc: number): void {
+    for (let i = this.bushEntries.length - 1; i >= 0; i--) {
+      const entry = this.bushEntries[i];
+      if (entry.tr === tr && entry.tc === tc) {
+        this.group.remove(entry.mesh);
+        entry.mesh.geometry.dispose();
+        (entry.mesh.material as THREE.Material).dispose();
+        this.bushEntries.splice(i, 1);
+      }
+    }
   }
 
   private spawnWaterTile(

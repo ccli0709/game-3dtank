@@ -98,11 +98,7 @@ export class FogOfWar {
     const centerRow = Math.floor((z - this.originZ) / TILE_SIZE);
 
     // 1. Surrounding radius
-    for (let dr = -surroundRadius; dr <= surroundRadius; dr++) {
-      for (let dc = -surroundRadius; dc <= surroundRadius; dc++) {
-        this.clearTileFog(centerRow + dr, centerCol + dc);
-      }
-    }
+    this.revealAroundTile(centerRow, centerCol, surroundRadius);
 
     // 2. Turret barrel straight-line detection (stops after revealing solid wall)
     const dx = Math.sin(turretYaw);
@@ -121,6 +117,15 @@ export class FogOfWar {
 
       if (this.isTileOpaque(world, tr, tc) && (tr !== centerRow || tc !== centerCol)) {
         break;
+      }
+    }
+  }
+
+  public revealAroundTile(centerRow: number, centerCol: number, radius: number): void {
+    if (!this.enabled || radius <= 0) return;
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        this.clearTileFog(centerRow + dr, centerCol + dc);
       }
     }
   }
