@@ -1,4 +1,4 @@
-import type { LevelData, TileDefinition } from '../../types/game';
+import type { BulletElement, LevelData, TileDefinition } from '../../types/game';
 
 export const TILE_SIZE = 2.0;
 export const SUB_DIV = 2;
@@ -185,7 +185,8 @@ export class GridWorld {
     x: number,
     z: number,
     radius: number,
-    bulletTier: number
+    bulletTier: number,
+    element: BulletElement = 'none'
   ): BulletHitResult {
     const emptyRes: BulletHitResult = {
       hit: false,
@@ -235,7 +236,11 @@ export class GridWorld {
         continue;
       }
 
-      if (bulletTier >= def.piercableByTier && def.hp > 0) {
+      const canElementDamage = def.damageableByElements
+        ? def.damageableByElements[element] ?? true
+        : true;
+
+      if (canElementDamage && bulletTier >= def.piercableByTier && def.hp > 0) {
         const dmg = bulletTier >= 3 ? 2 : 1;
         cell.hp -= dmg;
         if (cell.hp <= 0) {
@@ -294,6 +299,9 @@ export class GridWorld {
       return { burnedCover: false, burnedWall: false, tr: -1, tc: -1, color: '#3e7a2c' };
     }
     const def = this.getDef(cell.tileId);
+    if (def.damageableByElements && !def.damageableByElements.fire) {
+      return { burnedCover: false, burnedWall: false, tr: -1, tc: -1, color: def.visual.colorTint };
+    }
     const isFlammable =
       def.category === 'cover' ||
       /wood|grass|bush|木|草/i.test(`${def.id} ${def.name}`);

@@ -826,7 +826,7 @@ export class TankGameEngine {
         if (canceled) break;
 
         // 2. Bullet vs Map SubGrid
-        const hitRes = this.world.testBulletHit(b.x, b.z, 0.22, b.tier);
+        const hitRes = this.world.testBulletHit(b.x, b.z, 0.22, b.tier, b.element);
         if (hitRes.hit) {
           toRemove.add(b.id);
           if (b.element === 'fire') {
@@ -1261,6 +1261,20 @@ export class TankGameEngine {
     const p1 = this.tanks.find((t) => t.playerIndex === 1);
     const p2 = this.tanks.find((t) => t.playerIndex === 2);
     const enemiesAlive = this.tanks.filter((t) => !t.isPlayer).length;
+    const enemiesRemainingByType: Record<EnemyType, number> = {
+      scout: 0,
+      standard: 0,
+      rapid: 0,
+      heavy: 0,
+    };
+    for (const item of this.enemySpawnList) {
+      enemiesRemainingByType[item.type]++;
+    }
+    for (const t of this.tanks) {
+      if (!t.isPlayer && t.enemyType) {
+        enemiesRemainingByType[t.enemyType]++;
+      }
+    }
 
     useGameStore.getState().setHud({
       p1Lives: this.p1Lives,
@@ -1270,6 +1284,7 @@ export class TankGameEngine {
       p2Tier: this.p2Tier,
       p2ShieldTimer: p2 ? p2.shieldTimer : 0,
       enemiesRemaining: this.enemySpawnList.length + enemiesAlive,
+      enemiesRemainingByType,
       enemiesAlive,
       score: this.score,
       sessionScrap: this.sessionScrap,

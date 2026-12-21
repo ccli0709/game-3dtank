@@ -4,7 +4,6 @@ import {
   Map as MapIcon,
   Play,
   RotateCcw,
-  Trash2,
   Trophy,
   Users,
   Wrench,
@@ -12,9 +11,11 @@ import {
 import { TankGameEngine } from './core/engine/TankGameEngine';
 import { useGameStore } from './store/useGameStore';
 import type { LevelData } from './types/game';
+import { CodeLocatorBadge } from './ui/CodeLocatorBadge';
 import { MapEditorModal } from './ui/Editor/MapEditorModal';
 import { GarageModal } from './ui/GarageModal';
 import { HUD } from './ui/HUD';
+import { Level25DPreview } from './ui/Level25DPreview';
 
 export function App() {
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -32,7 +33,6 @@ export function App() {
     customTextures,
     getAllLevels,
     getTileMap,
-    deleteCustomLevel,
     setEditingLevel,
   } = useGameStore();
 
@@ -122,7 +122,8 @@ export function App() {
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-gradient-to-t from-black/85 via-black/45 to-black/75 p-4 backdrop-blur-[2px]">
           <div className="w-full max-w-4xl rounded-2xl border border-stone-700/80 bg-stone-900/90 p-6 shadow-2xl backdrop-blur-md">
             {/* Title Row */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-800 pb-4">
+            <div className="relative flex flex-wrap items-center justify-between gap-4 border-b border-stone-800 pb-4">
+              <CodeLocatorBadge codeRef="src/App.tsx > 主選單標題與資源列 (highScore, scrap)" />
               <div>
                 <h1 className="text-3xl font-black tracking-tight text-amber-400 drop-shadow">
                   2.5D 坦克大戰 <span className="text-stone-300 font-semibold text-lg">IRON EAGLE</span>
@@ -144,7 +145,8 @@ export function App() {
             </div>
 
             {/* Level Selector */}
-            <div className="mt-5">
+            <div className="relative mt-5">
+              <CodeLocatorBadge codeRef="src/App.tsx > 關卡選擇與操作模式 (allLevels, setControlMode)" />
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-400">
                   選擇戰場關卡 ({allLevels.length})
@@ -175,9 +177,12 @@ export function App() {
                 </div>
               </div>
 
-              <div className="grid max-h-56 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
-                {allLevels.map((lvl) => {
+              <div className="grid max-h-64 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+                {allLevels.map((lvl, idx) => {
                   const selected = lvl.id === activeLevel.id;
+                  const cleanName = lvl.name.replace(/^第\s*\d+\s*關[：:]\s*/, '');
+                  const displayTitle = `第${idx + 1}關：${cleanName}`;
+                  const tileMap = getTileMap();
                   return (
                     <div
                       key={lvl.id}
@@ -188,17 +193,18 @@ export function App() {
                           : 'border-stone-800 bg-stone-950/75 hover:border-stone-600'
                       }`}
                     >
-                      {lvl.thumbnail && (
-                        <img
-                          src={lvl.thumbnail}
-                          alt={lvl.name}
-                          className="mb-2 h-20 w-full rounded-lg object-cover opacity-85"
-                        />
-                      )}
-                      <div className="flex items-center justify-between">
-                        <span className="truncate text-sm font-bold text-white">{lvl.name}</span>
+                      <Level25DPreview
+                        level={lvl}
+                        tileMap={tileMap}
+                        customTextures={customTextures}
+                        className="mb-2 h-24 w-full rounded-lg border border-stone-800 object-cover"
+                      />
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-sm font-bold text-white" title={displayTitle}>
+                          {displayTitle}
+                        </span>
                         {lvl.isCustom && (
-                          <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] text-sky-300">
+                          <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] text-sky-300">
                             自訂
                           </span>
                         )}
@@ -221,16 +227,6 @@ export function App() {
                           >
                             <Wrench className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteCustomLevel(lvl.id);
-                            }}
-                            className="rounded bg-rose-900/90 p-1 text-rose-200 hover:bg-rose-800"
-                            title="刪除地圖"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
                         </div>
                       )}
                     </div>
@@ -240,7 +236,8 @@ export function App() {
             </div>
 
             {/* Action Buttons */}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 pt-4">
+            <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 pt-4">
+              <CodeLocatorBadge codeRef="src/App.tsx > 出擊與功能按鈕 (startLevel, showGarage, showEditor)" />
               <div className="flex flex-wrap gap-2.5">
                 <button
                   onClick={() => startLevel(activeLevel, false)}
@@ -297,7 +294,8 @@ export function App() {
       {/* Pause Overlay */}
       {hud.phase === 'paused' && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="rounded-2xl border border-stone-700 bg-stone-900 p-6 text-center shadow-2xl">
+          <div className="relative rounded-2xl border border-stone-700 bg-stone-900 p-6 text-center shadow-2xl">
+            <CodeLocatorBadge codeRef="src/App.tsx > 暫停彈窗 (hud.phase === 'paused')" />
             <h2 className="text-2xl font-black text-white">遊戲暫停</h2>
             <div className="mt-5 flex justify-center gap-3">
               <button
@@ -320,7 +318,8 @@ export function App() {
       {/* Victory / Game Over Modal */}
       {(hud.phase === 'victory' || hud.phase === 'gameover') && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-stone-700 bg-stone-900 p-6 text-center shadow-2xl">
+          <div className="relative w-full max-w-md rounded-2xl border border-stone-700 bg-stone-900 p-6 text-center shadow-2xl">
+            <CodeLocatorBadge codeRef="src/App.tsx > 勝敗結算彈窗 (hud.phase === 'victory' | 'gameover')" />
             <h2
               className={`text-3xl font-black ${
                 hud.phase === 'victory' ? 'text-amber-400' : 'text-rose-500'

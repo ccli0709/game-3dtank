@@ -14,6 +14,80 @@ import {
 } from 'lucide-react';
 import { audioSynth } from '../core/engine/AudioSynth';
 import { useGameStore } from '../store/useGameStore';
+import type { EnemyType } from '../types/game';
+import { CodeLocatorBadge } from './CodeLocatorBadge';
+
+const ENEMY_TYPE_META: readonly {
+  type: EnemyType;
+  label: string;
+  bodyColor: string;
+  trackColor: string;
+  textColor: string;
+}[] = [
+  {
+    type: 'scout',
+    label: '偵察',
+    bodyColor: '#38bdf8',
+    trackColor: '#0c4a6e',
+    textColor: 'text-sky-300',
+  },
+  {
+    type: 'standard',
+    label: '突擊',
+    bodyColor: '#dc2626',
+    trackColor: '#1c1917',
+    textColor: 'text-rose-300',
+  },
+  {
+    type: 'rapid',
+    label: '速射',
+    bodyColor: '#f59e0b',
+    trackColor: '#451a03',
+    textColor: 'text-amber-300',
+  },
+  {
+    type: 'heavy',
+    label: '重裝',
+    bodyColor: '#a855f7',
+    trackColor: '#2e1065',
+    textColor: 'text-purple-300',
+  },
+];
+
+const ClassicPixelTankIcon: React.FC<{
+  type: EnemyType;
+  bodyColor: string;
+  trackColor: string;
+}> = ({ type, bodyColor, trackColor }) => (
+  <svg
+    viewBox="0 0 14 14"
+    className="h-3.5 w-3.5 shrink-0"
+    shapeRendering="crispEdges"
+    aria-hidden="true"
+  >
+    {/* Left & right treads */}
+    <rect x="1" y="1" width="3" height="11" fill={trackColor} />
+    <rect x="10" y="1" width="3" height="11" fill={trackColor} />
+    {/* Heavy armor extra side plates */}
+    {type === 'heavy' && (
+      <>
+        <rect x="0" y="2" width="1" height="9" fill={bodyColor} />
+        <rect x="13" y="2" width="1" height="9" fill={bodyColor} />
+      </>
+    )}
+    {/* Hull */}
+    <rect x="4" y="3" width="6" height="7" fill={bodyColor} />
+    {/* Turret core */}
+    <rect x="5" y="4" width="4" height="5" fill="#1c1917" />
+    <rect x="6" y="5" width="2" height="3" fill={bodyColor} />
+    {/* Cannon barrel pointing down (classic Battle City icon) */}
+    <rect x="6" y="9" width="2" height="4" fill="#09090b" />
+    {type === 'rapid' && <rect x="6" y="12" width="2" height="2" fill={bodyColor} />}
+    {type === 'scout' && <rect x="6" y="0" width="2" height="2" fill={bodyColor} />}
+    {/* Bottom bumper */}
+    <rect x="4" y="11" width="6" height="2" fill={trackColor} />
+  </svg>
+);
 
 interface HUDProps {
   onExitToMenu: () => void;
@@ -41,31 +115,65 @@ export const HUD: React.FC<HUDProps> = ({
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="pointer-events-auto flex items-center gap-4 rounded-xl border border-stone-700/80 bg-stone-900/85 px-4 py-2 backdrop-blur-md shadow-lg">
-          <div>
-            <div className="text-xs text-stone-400">戰場關卡</div>
-            <div className="font-bold text-amber-400">{hud.levelName}</div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col items-start gap-2">
+          <div className="pointer-events-auto relative flex items-center gap-4 rounded-xl border border-stone-700/80 bg-stone-900/85 px-4 py-2 backdrop-blur-md shadow-lg">
+            <CodeLocatorBadge codeRef="src/ui/HUD.tsx > 關卡與分數列 (hud.levelName, hud.score, hud.sessionScrap)" />
+            <div>
+              <div className="text-xs text-stone-400">戰場關卡</div>
+              <div className="font-bold text-amber-400">{hud.levelName}</div>
+            </div>
+            <div className="h-7 w-px bg-stone-700" />
+            <div>
+              <div className="text-xs text-stone-400">分數</div>
+              <div className="font-mono font-bold text-white">{hud.score.toLocaleString()}</div>
+            </div>
+            <div className="h-7 w-px bg-stone-700" />
+            <div>
+              <div className="text-xs text-stone-400">本局廢料</div>
+              <div className="font-mono font-bold text-orange-400">+{hud.sessionScrap}</div>
+            </div>
           </div>
-          <div className="h-7 w-px bg-stone-700" />
-          <div>
-            <div className="text-xs text-stone-400">分數</div>
-            <div className="font-mono font-bold text-white">{hud.score.toLocaleString()}</div>
-          </div>
-          <div className="h-7 w-px bg-stone-700" />
-          <div>
-            <div className="text-xs text-stone-400">本局廢料</div>
-            <div className="font-mono font-bold text-orange-400">+{hud.sessionScrap}</div>
-          </div>
-          <div className="h-7 w-px bg-stone-700" />
-          <div>
-            <div className="text-xs text-stone-400">剩餘敵軍</div>
-            <div className="font-mono font-bold text-rose-400">{hud.enemiesRemaining}</div>
+
+          {/* Classic Battle City Enemy Counter grouped by tank type */}
+          <div className="pointer-events-auto relative rounded-xl border border-stone-700/80 bg-stone-900/85 px-3 py-2 backdrop-blur-md shadow-lg">
+            <CodeLocatorBadge codeRef="src/ui/HUD.tsx > 剩餘敵軍分類面板 (ENEMY_TYPE_META, ClassicPixelTankIcon)" />
+            <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-stone-800 pb-1">
+              <span className="text-[11px] font-bold text-stone-300">剩餘敵軍</span>
+              <span className="font-mono text-xs font-bold text-rose-400">
+                {hud.enemiesRemaining}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {ENEMY_TYPE_META.map(({ type, label, bodyColor, trackColor, textColor }) => {
+                const count = hud.enemiesRemainingByType?.[type] ?? 0;
+                if (count <= 0) return null;
+                return (
+                  <div key={type} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className={`font-bold ${textColor}`}>{label}</span>
+                      <span className="font-mono text-stone-400">×{count}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 rounded bg-stone-400/20 p-1">
+                      {Array.from({ length: count }).map((_, idx) => (
+                        <ClassicPixelTankIcon
+                          key={`${type}-${idx}`}
+                          type={type}
+                          bodyColor={bodyColor}
+                          trackColor={trackColor}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
         {/* Active Tactical Timers */}
-        <div className="flex items-center gap-2">
+        <div className="relative flex items-center gap-2">
+          <CodeLocatorBadge codeRef="src/ui/HUD.tsx > 戰術道具計時器 (freezeTimer, fortifyTimer, radarBuffTimer)" />
           {hud.freezeTimer > 0 && (
             <div className="flex items-center gap-1.5 rounded-lg bg-purple-600/90 px-3 py-1.5 text-xs font-bold text-white shadow">
               <Snowflake className="h-4 w-4 animate-spin" />
@@ -87,7 +195,8 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Quick Controls */}
-        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-stone-700/80 bg-stone-900/85 p-1.5 backdrop-blur-md shadow-lg">
+        <div className="pointer-events-auto relative flex items-center gap-2 rounded-xl border border-stone-700/80 bg-stone-900/85 p-1.5 backdrop-blur-md shadow-lg">
+          <CodeLocatorBadge codeRef="src/ui/HUD.tsx > 快捷控制列 (setControlMode, toggleQuality, toggleMute, togglePause)" positionClass="-bottom-3 right-0" />
           <button
             onClick={() =>
               setControlMode(hud.controlMode === 'modern' ? 'classic' : 'modern')
@@ -145,7 +254,8 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* Bottom Player Status */}
       <div className="flex items-end justify-between">
-        <div className="rounded-xl border border-amber-500/40 bg-stone-900/85 px-4 py-2.5 backdrop-blur-md">
+        <div className="relative rounded-xl border border-amber-500/40 bg-stone-900/85 px-4 py-2.5 backdrop-blur-md">
+          <CodeLocatorBadge codeRef="src/ui/HUD.tsx > P1 狀態欄 (p1Lives, p1Tier, p1ShieldTimer)" />
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
             <span className="text-xs font-bold text-yellow-300">P1 黃金戰車</span>
@@ -170,7 +280,8 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {hud.coop && (
-          <div className="rounded-xl border border-cyan-500/40 bg-stone-900/85 px-4 py-2.5 backdrop-blur-md">
+          <div className="relative rounded-xl border border-cyan-500/40 bg-stone-900/85 px-4 py-2.5 backdrop-blur-md">
+            <CodeLocatorBadge codeRef="src/ui/HUD.tsx > P2 狀態欄 (p2Lives, p2Tier, p2ShieldTimer)" />
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" />
               <span className="text-xs font-bold text-cyan-300">P2 蒼藍戰車</span>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import type { MetaUpgrades } from '../types/game';
+import { CodeLocatorBadge } from './CodeLocatorBadge';
 
 interface GarageModalProps {
   onClose: () => void;
@@ -89,7 +90,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({ onClose }) => {
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-stone-700 bg-stone-900 p-6 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-stone-800 pb-4">
+        <div className="relative flex items-center justify-between border-b border-stone-800 pb-4">
+          <CodeLocatorBadge codeRef="src/ui/GarageModal.tsx > 車庫標題與廢料 (scrap)" />
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-amber-500/20 p-2.5">
               <Wrench className="h-6 w-6 text-amber-400" />
@@ -113,7 +115,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({ onClose }) => {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative mt-5 grid gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-4">
+          <CodeLocatorBadge codeRef="src/ui/GarageModal.tsx > 永久科技樹升級 (UPGRADE_ITEMS, upgradeMeta)" />
           {UPGRADE_ITEMS.map((item) => {
             const level = meta[item.key];
             const isMax = level >= 5;

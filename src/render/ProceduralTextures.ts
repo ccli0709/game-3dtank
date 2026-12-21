@@ -393,3 +393,46 @@ export function invalidateCustomTextureCache(assetId: string): void {
     textureCache.delete(key);
   }
 }
+
+export const BUILT_IN_TEXTURE_ITEMS = [
+  { id: 'brick', name: '紅磚牆', category: 'wall' },
+  { id: 'steel', name: '裝甲鋼牆', category: 'wall' },
+  { id: 'bush', name: '密林草叢', category: 'cover' },
+  { id: 'water', name: '護城河道', category: 'hazard' },
+  { id: 'ice', name: '冰封路面', category: 'ground' },
+  { id: 'empty', name: '戰場黃土地', category: 'ground' },
+] as const;
+
+const previewUrlCache = new Map<string, string>();
+
+export function getBuiltInTexturePreviewUrl(tileId: string): string | undefined {
+  if (previewUrlCache.has(tileId)) return previewUrlCache.get(tileId);
+  let tex: THREE.Texture | undefined;
+  switch (tileId) {
+    case 'brick':
+      tex = getBrickTexture();
+      break;
+    case 'steel':
+      tex = getSteelTexture();
+      break;
+    case 'bush':
+      tex = getBushTexture();
+      break;
+    case 'water':
+      tex = getWaterTexture();
+      break;
+    case 'ice':
+      tex = getIceTexture();
+      break;
+    case 'empty':
+      tex = getGroundTexture();
+      break;
+    default:
+      return undefined;
+  }
+  const canvas = tex.image as HTMLCanvasElement | undefined;
+  if (!canvas || typeof canvas.toDataURL !== 'function') return undefined;
+  const url = canvas.toDataURL('image/png');
+  previewUrlCache.set(tileId, url);
+  return url;
+}

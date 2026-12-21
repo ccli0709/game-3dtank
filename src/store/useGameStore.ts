@@ -30,11 +30,13 @@ interface GameStoreState {
   customTiles: TileDefinition[];
   customLevels: LevelData[];
   editingLevel: LevelData | null;
+  showCodeLocators: boolean;
 
   initStore: () => Promise<void>;
   setHud: (partial: Partial<GameHudState>) => void;
   setControlMode: (mode: ControlMode) => void;
   toggleQuality: () => void;
+  setShowCodeLocators: (show: boolean) => void;
 
   // Meta Upgrades
   upgradeMeta: (key: keyof MetaUpgrades, cost: number) => boolean;
@@ -71,6 +73,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     p2Tier: 0,
     p2ShieldTimer: 0,
     enemiesRemaining: 0,
+    enemiesRemainingByType: { scout: 0, standard: 0, rapid: 0, heavy: 0 },
     enemiesAlive: 0,
     score: 0,
     sessionScrap: 0,
@@ -87,6 +90,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   customTiles: [],
   customLevels: [],
   editingLevel: null,
+  showCodeLocators:
+    typeof window !== 'undefined' &&
+    window.localStorage.getItem('game-3dtank:showCodeLocators') === 'true',
 
   initStore: async () => {
     if (get().initialized) return;
@@ -190,6 +196,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setEditingLevel: (editingLevel) => set({ editingLevel }),
+
+  setShowCodeLocators: (showCodeLocators) => {
+    set({ showCodeLocators });
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('game-3dtank:showCodeLocators', String(showCodeLocators));
+    }
+  },
 
   getAllTiles: () => {
     const { customTiles } = get();

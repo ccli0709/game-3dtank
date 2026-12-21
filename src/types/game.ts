@@ -26,6 +26,7 @@ export interface TileDefinition {
   friction: number; // 0..1 (1 = instant stop, 0.08 = icy slide)
   stealthCover: boolean;
   isBase?: boolean;
+  damageableByElements?: Record<BulletElement, boolean>;
   visual: TileVisualConfig;
 }
 
@@ -96,6 +97,7 @@ export interface GameHudState {
   p2Tier: number;
   p2ShieldTimer: number;
   enemiesRemaining: number;
+  enemiesRemainingByType: Record<EnemyType, number>;
   enemiesAlive: number;
   score: number;
   sessionScrap: number;
